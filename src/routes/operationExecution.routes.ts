@@ -1,4 +1,5 @@
 import { Router } from "express";
+import userAuth from "../middleware/userAuth.js";
 
 import {
   createOperationExecution,
@@ -8,6 +9,8 @@ import {
 } from "../controllers/web/operationExecution.controller.js";
 
 const router = Router();
+
+router.use(userAuth);
 
 router.post("/", createOperationExecution);
 router.get("/", getOperationExecutions);

@@ -1,57 +1,36 @@
-import mongoose, { Schema } from "mongoose";
+import mongoose, { Schema, Document } from "mongoose";
 
-export type AuditAction =
-  | "LOGIN"
-  | "ROLE_CHANGE"
-  | "USER_DELETE"
-  | "SETTING_UPDATE";
+export interface IAuditLog extends Document {
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  targetResource: string;
+  targetId?: string;
+  outcome: "SUCCESS" | "FAILURE" | "WARNING";
+  ipAddress?: string;
+  details?: string;
+  metadata?: Record<string, any>;
+  createdAt: Date;
+}
 
-const AuditLogSchema = new Schema(
+const AuditLogSchema = new Schema<IAuditLog>(
   {
-    actorId: {
-      type: String,
-      required: true,
-    },
-
-    actorEmail: {
-      type: String,
-      required: true,
-    },
-
-    action: {
-      type: String,
-      enum: ["LOGIN", "ROLE_CHANGE", "USER_DELETE", "SETTING_UPDATE"],
-      required: true,
-    },
-
-    targetResource: {
-      type: String,
-      required: true,
-    },
-
+    actorId: { type: String, required: true, index: true },
+    actorEmail: { type: String, required: true, index: true },
+    action: { type: String, required: true, index: true },
+    targetResource: { type: String, required: true, index: true },
+    targetId: { type: String },
     outcome: {
       type: String,
-      enum: ["SUCCESS", "FAILURE"],
+      enum: ["SUCCESS", "FAILURE", "WARNING"],
       default: "SUCCESS",
     },
-
-    ipAddress: {
-      type: String,
-    },
-
-    metadata: {
-      type: Schema.Types.Mixed,
-      default: {},
-    },
+    ipAddress: { type: String },
+    details: { type: String },
+    metadata: { type: Schema.Types.Mixed, default: {} },
   },
-  {
-    timestamps: {
-      createdAt: "timestamp",
-      updatedAt: false,
-    },
-  }
+  { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-AuditLogSchema.index({ timestamp: -1 });
-
-export const AuditLog = mongoose.model("AuditLog", AuditLogSchema);
+export const AuditLog = mongoose.model<IAuditLog>("AuditLog", AuditLogSchema);
+export default AuditLog;

@@ -1,101 +1,171 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { ProductionPlan } from "../../models/productionPlan.model.js";
+import { operationalStore } from "../../utils/operationalStore.js";
 
-export const createProductionPlan = async (
-  req: Request,
-  res: Response
-) => {
-  const plan = await ProductionPlan.create(req.body);
+export const createProductionPlan = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const payload = { ...req.body, createdBy: user?.id || req.body.createdBy };
 
-  res.status(201).json({
-    success: true,
-    message: "Production plan created successfully",
-    data: plan,
-  });
-};
+    if (mongoose.connection.readyState >= 1) {
+      const plan = await ProductionPlan.create(payload);
+      return res.status(201).json({
+        success: true,
+        message: "Production plan created successfully",
+        data: plan,
+      });
+    }
 
-export const getProductionPlans = async (
-  _req: Request,
-  res: Response
-) => {
-  const plans = await ProductionPlan.find()
-    .populate("product", "name code type")
-    .sort({ createdAt: -1 })
-    .lean();
-
-  res.json({
-    success: true,
-    data: plans,
-  });
-};
-
-export const getProductionPlan = async (
-  req: Request,
-  res: Response
-) => {
-  const plan = await ProductionPlan.findById(
-    req.params.id
-  ).populate("product", "name code type");
-
-  if (!plan) {
-    return res.status(404).json({
-      success: false,
-      message: "Production plan not found",
+    const plan = operationalStore.createProductionPlan(payload, user);
+    return res.status(201).json({
+      success: true,
+      message: "Production plan created successfully",
+      data: plan,
     });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Could not create production plan" });
   }
-
-  res.json({
-    success: true,
-    data: plan,
-  });
 };
 
-export const updateProductionPlan = async (
-  req: Request,
-  res: Response
-) => {
-  const plan =
-    await ProductionPlan.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true,
+export const getProductionPlans = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+
+    if (mongoose.connection.readyState >= 1) {
+      const query: any = {};
+      if (user && user.role !== "admin" && user.role !== "supervisor") {
+        query.createdBy = user.id;
       }
-    );
+      const plans = await ProductionPlan.find(query)
+        .populate("product", "name code type")
+        .sort({ createdAt: -1 })
+        .lean();
 
-  if (!plan) {
-    return res.status(404).json({
-      success: false,
-      message: "Production plan not found",
+      return res.json({
+        success: true,
+        data: plans,
+      });
+    }
+
+    const plans = operationalStore.getProductionPlans(user);
+    return res.json({
+      success: true,
+      data: plans,
     });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Could not fetch production plans" });
   }
-
-  res.json({
-    success: true,
-    message: "Production plan updated successfully",
-    data: plan,
-  });
 };
 
-export const deleteProductionPlan = async (
-  req: Request,
-  res: Response
-) => {
-  const plan =
-    await ProductionPlan.findByIdAndDelete(
-      req.params.id
-    );
+export const getProductionPlan = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
 
-  if (!plan) {
-    return res.status(404).json({
-      success: false,
-      message: "Production plan not found",
+    if (mongoose.connection.readyState >= 1) {
+      const plan = await ProductionPlan.findById(req.params.id).populate("product", "name code type");
+
+      if (!plan) {
+        return res.status(404).json({
+          success: false,
+          message: "Production plan not found",
+        });
+      }
+
+      if (user && user.role !== "admin" && user.role !== "supervisor" && plan.createdBy && plan.createdBy.toString() !== user.id) {
+        return res.status(403).json({ success: false, message: "Access denied to this production plan" });
+      }
+
+      return res.json({
+        success: true,
+        data: plan,
+      });
+    }
+
+    const plan = operationalStore.getProductionPlanById(req.params.id as string, user);
+    if (!plan) {
+      return res.status(404).json({ success: false, message: "Production plan not found" });
+    }
+
+    return res.json({
+      success: true,
+      data: plan,
     });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Could not fetch production plan" });
   }
+};
 
-  res.json({
-    success: true,
-    message: "Production plan deleted successfully",
-  });
+export const updateProductionPlan = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+
+    if (mongoose.connection.readyState >= 1) {
+      const existing = await ProductionPlan.findById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: "Production plan not found" });
+      }
+
+      if (user && user.role !== "admin" && user.role !== "supervisor" && existing.createdBy && existing.createdBy.toString() !== user.id) {
+        return res.status(403).json({ success: false, message: "You do not have permission to modify this plan" });
+      }
+
+      const plan = await ProductionPlan.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+      return res.json({
+        success: true,
+        message: "Production plan updated successfully",
+        data: plan,
+      });
+    }
+
+    const plan = operationalStore.updateProductionPlan(req.params.id as string, req.body, user);
+    if (!plan) {
+      return res.status(404).json({ success: false, message: "Production plan not found" });
+    }
+
+    return res.json({
+      success: true,
+      message: "Production plan updated successfully",
+      data: plan,
+    });
+  } catch (error: any) {
+    const isForbidden = error.message?.includes("FORBIDDEN");
+    return res.status(isForbidden ? 403 : 500).json({ success: false, message: error.message || "Could not update plan" });
+  }
+};
+
+export const deleteProductionPlan = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+
+    if (mongoose.connection.readyState >= 1) {
+      const existing = await ProductionPlan.findById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: "Production plan not found" });
+      }
+
+      if (user && user.role !== "admin" && user.role !== "supervisor" && existing.createdBy && existing.createdBy.toString() !== user.id) {
+        return res.status(403).json({ success: false, message: "You do not have permission to delete this plan" });
+      }
+
+      await ProductionPlan.findByIdAndDelete(req.params.id);
+      return res.json({
+        success: true,
+        message: "Production plan deleted successfully",
+      });
+    }
+
+    const deleted = operationalStore.deleteProductionPlan(req.params.id as string, user);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Production plan not found" });
+    }
+
+    return res.json({
+      success: true,
+      message: "Production plan deleted successfully",
+    });
+  } catch (error: any) {
+    const isForbidden = error.message?.includes("FORBIDDEN");
+    return res.status(isForbidden ? 403 : 500).json({ success: false, message: error.message || "Could not delete plan" });
+  }
 };

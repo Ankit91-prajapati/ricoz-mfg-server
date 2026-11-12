@@ -1,4 +1,5 @@
 import { Router } from "express";
+import userAuth from "../middleware/userAuth.js";
 
 import {
   createWorkOrder,
@@ -9,6 +10,8 @@ import {
 } from "../controllers/web/workOrder.controller.js";
 
 const router = Router();
+
+router.use(userAuth);
 
 router.post("/", createWorkOrder);
 router.get("/", getWorkOrders);

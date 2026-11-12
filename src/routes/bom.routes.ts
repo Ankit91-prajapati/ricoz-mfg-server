@@ -1,4 +1,5 @@
 import { Router } from "express";
+import userAuth from "../middleware/userAuth.js";
 
 import {
   createBOM,
@@ -9,6 +10,8 @@ import {
 } from "../controllers/web/bom.controller.js";
 
 const router = Router();
+
+router.use(userAuth);
 
 router.post("/", createBOM);
 router.get("/", getBOMs);

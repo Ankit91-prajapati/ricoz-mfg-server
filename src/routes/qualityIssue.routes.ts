@@ -1,4 +1,5 @@
 import { Router } from "express";
+import userAuth from "../middleware/userAuth.js";
 
 import {
   createQualityIssue,
@@ -9,6 +10,8 @@ import {
 } from "../controllers/web/qualityIssue.controller.js";
 
 const router = Router();
+
+router.use(userAuth);
 
 router.post("/", createQualityIssue);
 router.get("/", getQualityIssues);
