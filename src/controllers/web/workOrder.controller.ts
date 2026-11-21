@@ -3,21 +3,40 @@ import mongoose from "mongoose";
 import { WorkOrder } from "../../models/workorder.model.js";
 import { operationalStore } from "../../utils/operationalStore.js";
 
+function sanitizeWorkOrderPayload(payload: any, userId?: string) {
+  const clean = { ...payload };
+  if (!clean.productionPlan || !mongoose.Types.ObjectId.isValid(clean.productionPlan)) {
+    delete clean.productionPlan;
+  }
+  const creatorCandidate = userId || clean.createdBy;
+  if (creatorCandidate && mongoose.Types.ObjectId.isValid(creatorCandidate)) {
+    clean.createdBy = new mongoose.Types.ObjectId(creatorCandidate);
+  } else {
+    delete clean.createdBy;
+  }
+  if (!clean.startDate) delete clean.startDate;
+  if (!clean.dueDate) delete clean.dueDate;
+  return clean;
+}
+
 export const createWorkOrder = async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
-    const payload = { ...req.body, createdBy: user?.id || req.body.createdBy };
+    const cleanPayload = sanitizeWorkOrderPayload(req.body, user?.id);
 
     if (mongoose.connection.readyState >= 1) {
-      const workOrder = await WorkOrder.create(payload);
+      const workOrder = await WorkOrder.create(cleanPayload);
+      const populated = await WorkOrder.findById(workOrder._id)
+        .populate("product", "name code type")
+        .populate("productionPlan", "planNumber status");
       return res.status(201).json({
         success: true,
         message: "Work order created successfully",
-        data: workOrder,
+        data: populated || workOrder,
       });
     }
 
-    const workOrder = operationalStore.createWorkOrder(payload, user);
+    const workOrder = operationalStore.createWorkOrder(req.body, user);
     return res.status(201).json({
       success: true,
       message: "Work order created successfully",
@@ -35,7 +54,10 @@ export const getWorkOrders = async (req: Request, res: Response) => {
     if (mongoose.connection.readyState >= 1) {
       const query: any = {};
       if (user && user.role !== "admin" && user.role !== "supervisor") {
-        query.$or = [{ createdBy: user.id }, { assignedTo: user.id }];
+        if (mongoose.Types.ObjectId.isValid(user.id)) {
+          const userOid = new mongoose.Types.ObjectId(user.id);
+          query.$or = [{ createdBy: userOid }, { assignedTo: userOid }];
+        }
       }
 
       const workOrders = await WorkOrder.find(query)
@@ -73,7 +95,14 @@ export const getWorkOrder = async (req: Request, res: Response) => {
         return res.status(404).json({ success: false, message: "Work order not found" });
       }
 
-      if (user && user.role !== "admin" && user.role !== "supervisor" && workOrder.createdBy && workOrder.createdBy.toString() !== user.id) {
+      if (
+        user &&
+        user.role !== "admin" &&
+        user.role !== "supervisor" &&
+        workOrder.createdBy &&
+        workOrder.createdBy.toString() !== user.id &&
+        (workOrder as any).assignedTo?.toString() !== user.id
+      ) {
         return res.status(403).json({ success: false, message: "Access denied" });
       }
 
@@ -101,11 +130,21 @@ export const updateWorkOrder = async (req: Request, res: Response) => {
         return res.status(404).json({ success: false, message: "Work order not found" });
       }
 
-      if (user && user.role !== "admin" && user.role !== "supervisor" && existing.createdBy && existing.createdBy.toString() !== user.id) {
+      if (
+        user &&
+        user.role !== "admin" &&
+        user.role !== "supervisor" &&
+        existing.createdBy &&
+        existing.createdBy.toString() !== user.id &&
+        existing.assignedTo?.toString() !== user.id
+      ) {
         return res.status(403).json({ success: false, message: "You do not have permission to modify this work order" });
       }
 
-      const workOrder = await WorkOrder.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+      const cleanPayload = sanitizeWorkOrderPayload(req.body);
+      const workOrder = await WorkOrder.findByIdAndUpdate(req.params.id, cleanPayload, { new: true, runValidators: true })
+        .populate("product", "name code type")
+        .populate("productionPlan", "planNumber status");
       return res.json({
         success: true,
         message: "Work order updated successfully",
@@ -139,12 +178,21 @@ export const deleteWorkOrder = async (req: Request, res: Response) => {
         return res.status(404).json({ success: false, message: "Work order not found" });
       }
 
-      if (user && user.role !== "admin" && user.role !== "supervisor" && existing.createdBy && existing.createdBy.toString() !== user.id) {
+      if (
+        user &&
+        user.role !== "admin" &&
+        user.role !== "supervisor" &&
+        existing.createdBy &&
+        existing.createdBy.toString() !== user.id
+      ) {
         return res.status(403).json({ success: false, message: "You do not have permission to delete this work order" });
       }
 
       await WorkOrder.findByIdAndDelete(req.params.id);
-      return res.json({ success: true, message: "Work order deleted successfully" });
+      return res.json({
+        success: true,
+        message: "Work order deleted successfully",
+      });
     }
 
     const deleted = operationalStore.deleteWorkOrder(req.params.id as string, user);
@@ -152,7 +200,10 @@ export const deleteWorkOrder = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: "Work order not found" });
     }
 
-    return res.json({ success: true, message: "Work order deleted successfully" });
+    return res.json({
+      success: true,
+      message: "Work order deleted successfully",
+    });
   } catch (error: any) {
     const isForbidden = error.message?.includes("FORBIDDEN");
     return res.status(isForbidden ? 403 : 500).json({ success: false, message: error.message || "Could not delete work order" });

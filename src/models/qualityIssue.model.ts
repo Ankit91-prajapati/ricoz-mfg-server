@@ -21,6 +21,11 @@ const qualityIssueSchema = new mongoose.Schema(
       ref: "Product",
     },
 
+    machine: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Machine",
+    },
+
     type: {
       type: String,
       enum: ["INSPECTION", "NON_CONFORMANCE"],
@@ -71,4 +76,4 @@ const qualityIssueSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export  const QualityIssue = mongoose.model("QualityIssue", qualityIssueSchema);
+export const QualityIssue = mongoose.model("QualityIssue", qualityIssueSchema);

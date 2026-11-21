@@ -47,6 +47,11 @@ const maintenanceSchema = new mongoose.Schema(
       ref: "User",
     },
 
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
     scheduledDate: Date,
 
     completedAt: Date,
@@ -58,7 +63,7 @@ const maintenanceSchema = new mongoose.Schema(
 
 maintenanceSchema.index({ machine: 1, status: 1 });
 
- export const MaintenanceWorkOrder = mongoose.model(
+export const MaintenanceWorkOrder = mongoose.model(
   "MaintenanceWorkOrder",
   maintenanceSchema
 );
