@@ -19,8 +19,12 @@ import inventoryRoutes from "./routes/inventory.routes.js";
 import supplierRoutes from "./routes/supplier.routes.js";
 import purchaseOrderRoutes from "./routes/purchaseOrder.routes.js";
 import bomRoutes from "./routes/bom.routes.js";
+import { paymentRouter, paymentWebhookRouter } from "./routes/payment.routes.js";
 
 const app = express();
+
+// Raw body webhook route must be mounted before express.json()
+app.use("/api/v1/payments", paymentWebhookRouter);
 
 app.use(express.json());
 app.use(cookieParser());
@@ -93,6 +97,7 @@ app.use("/api/v1/inventory", inventoryRoutes);
 app.use("/api/v1/suppliers", supplierRoutes);
 app.use("/api/v1/purchase-orders", purchaseOrderRoutes);
 app.use("/api/v1/boms", bomRoutes);
+app.use("/api/v1/payments", paymentRouter);
 
 // Vercel export
 export default app;
