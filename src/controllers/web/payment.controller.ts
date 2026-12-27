@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import Razorpay from "razorpay";
 import { Payment } from "../../models/payment.model.js";
 import type { AuthenticatedUser } from "../../middleware/userAuth.js";
@@ -57,10 +58,17 @@ export const createOrder = async (req: Request, res: Response) => {
     }
 
     const amountInPaise = Math.round(parsedAmount * 100);
-    if (amountInPaise < 1) {
+    if (amountInPaise < 100) {
       return res.status(400).json({
         success: false,
-        message: "Amount must be at least 1 paisa",
+        message: "Minimum payment amount is INR 1.00",
+      });
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        message: "Database is temporarily unavailable",
       });
     }
 
@@ -101,8 +109,39 @@ export const createOrder = async (req: Request, res: Response) => {
       keyId: config.keyId,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Could not create payment order";
-    return res.status(500).json({ success: false, message });
+    const errObj =
+      error && typeof error === "object"
+        ? (error as {
+            statusCode?: unknown;
+            description?: unknown;
+            message?: unknown;
+            error?: { description?: unknown; message?: unknown };
+          })
+        : null;
+
+    const rawDescription =
+      errObj?.error?.description ??
+      errObj?.description ??
+      errObj?.error?.message ??
+      (error instanceof Error ? error.message : undefined);
+
+    const extractedDescription =
+      typeof rawDescription === "string" && rawDescription.trim()
+        ? rawDescription.trim()
+        : undefined;
+
+    const rawStatus = errObj?.statusCode;
+    const statusCode =
+      typeof rawStatus === "number" && rawStatus >= 400 && rawStatus <= 599
+        ? rawStatus
+        : 500;
+
+    console.error("[Payment createOrder]", statusCode, extractedDescription || "Unknown error");
+
+    return res.status(statusCode).json({
+      success: false,
+      message: extractedDescription || "Could not create payment order",
+    });
   }
 };
 
