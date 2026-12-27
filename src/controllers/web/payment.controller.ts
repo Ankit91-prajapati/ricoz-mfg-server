@@ -211,6 +211,59 @@ export const getMyPayments = async (req: Request, res: Response) => {
   }
 };
 
+export const getPaymentReceipt = async (req: Request, res: Response) => {
+  try {
+    const user = getAuthenticatedUser(req);
+    if (!user?.id) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const orderId = typeof req.params.orderId === "string" ? req.params.orderId.trim() : "";
+    if (!orderId) {
+      return res.status(400).json({
+        success: false,
+        message: "Order ID is required",
+      });
+    }
+
+    const payment = await Payment.findOne({ orderId, userId: user.id }).lean();
+    if (!payment) {
+      return res.status(404).json({
+        success: false,
+        message: "Payment not found",
+      });
+    }
+
+    if (payment.status !== "paid") {
+      return res.status(400).json({
+        success: false,
+        message: "Receipt is only available for paid orders",
+      });
+    }
+
+    return res.status(200).json({
+      receiptNumber: `RICOZ-${payment.orderId.slice(-8).toUpperCase()}`,
+      orderId: payment.orderId,
+      paymentId: payment.paymentId,
+      amount: payment.amount,
+      amountInPaise: payment.amount,
+      amountInINR: (payment.amount / 100).toFixed(2),
+      currency: payment.currency,
+      status: payment.status,
+      purpose: payment.purpose,
+      referenceId: payment.referenceId,
+      paidAt: payment.updatedAt,
+      notes: payment.notes,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Could not fetch payment receipt";
+    return res.status(500).json({ success: false, message });
+  }
+};
+
 export const handleWebhook = async (req: Request, res: Response) => {
   try {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();

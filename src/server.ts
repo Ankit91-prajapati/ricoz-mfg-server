@@ -5,7 +5,6 @@ import connectDB from "./config/db.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 
-import authRouter from "./routes/auth.routes.js";
 import adminRouter from "./routes/admin.route.js";
 import userRouter from "./routes/user.route.js";
 import productRoutes from "./routes/product.route.js";
@@ -83,7 +82,6 @@ app.get("/", (_req, res) => {
 });
 
 // Routes
-app.use("/api/auth", authRouter);
 app.use("/user", userRouter);
 app.use("/admin", adminRouter);
 app.use("/api/v1/products", productRoutes);

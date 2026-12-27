@@ -3,6 +3,7 @@ import userAuth from "../middleware/userAuth.js";
 import {
   createOrder,
   getMyPayments,
+  getPaymentReceipt,
   handleWebhook,
   verifyPayment,
 } from "../controllers/web/payment.controller.js";
@@ -19,3 +20,4 @@ paymentRouter.use(userAuth);
 paymentRouter.post("/create-order", createOrder);
 paymentRouter.post("/verify", verifyPayment);
 paymentRouter.get("/me", getMyPayments);
+paymentRouter.get("/:orderId/receipt", getPaymentReceipt);
